@@ -264,7 +264,8 @@ function copiarYa(){
 function pintar(){
   if(!DATA)return;
   const base=filtrar(true),tabla=filtrar();
-  $("demo").innerHTML=DEMO?'<div class="demo">Modo demo: datos de ejemplo inventados para ver el diseño. Sin <b>?demo</b> en el enlace se ven los datos reales.</div>':"";
+  const caida=DATA.fuentes?.regulaciones?.ok===false;
+  $("demo").innerHTML=(caida?'<div class="demo" style="background:#fff3e3;color:#8a4b00">La plataforma de Regulaciones (Domenica) no respondió en esta actualización. Por ahora todo el trámite del medidor se toma del Excel de respaldo. Vuelve a dar ↻ Actualizar en unos minutos.</div>':'')+(DEMO?'<div class="demo">Modo demo: datos de ejemplo inventados para ver el diseño. Sin <b>?demo</b> en el enlace se ven los datos reales.</div>':"");
   // Héroe: facturar hoy
   const ya=base.filter(v=>v.estado==="FACTURAR_YA").sort((a,b)=>(b.nuevo-a.nuevo)||(b.pendiente-a.pendiente));
   const totalYa=ya.reduce((s,v)=>s+v.pendiente,0),nuevos=ya.filter(v=>v.nuevo).length;
@@ -286,7 +287,7 @@ function pintar(){
   // Fuentes
   const fx=DATA.fuentes?.excel,fr=DATA.fuentes?.regulaciones;
   $("fuentes").innerHTML='<span><i class="dot"></i>Odoo y CRM leídos '+hace(DATA.generado)+'</span>'
-    +(fr?'<span><i class="dot"></i>Regulaciones: '+fr.filas+' trámites</span>':'')
+    +(fr?(fr.ok===false?'<span title="'+esc(fr.error)+'"><i class="dot err"></i>Regulaciones no respondió · se usa solo el Excel</span>':'<span><i class="dot"></i>Regulaciones: '+fr.filas+' trámites</span>'):'')
     +(fx?(fx.ok?'<span><i class="dot warn"></i>Excel de respaldo: '+fx.usadas+' PO que no están en Regulaciones'+(fx.url?' · <a href="'+esc(fx.url)+'" target="_blank" rel="noopener">abrir</a>':'')+'</span>':'<span title="'+esc(fx.error)+'"><i class="dot err"></i>Excel de respaldo no se pudo leer · solo Regulaciones</span>'):'');
   document.title=(ya.length?"("+ya.length+") ":"")+"Medidores y Facturación";
   // Embudo por etapa
