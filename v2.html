@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Medidores y Facturación</title>
+<meta name="claude:search" content="Demo de un dashboard de control de facturación de medidores bidireccionales: tarjetas por estado, embudo del 10% pendiente por etapa del trámite y tabla de proyectos con avance del trámite y facturas. Usa datos de ejemplo.">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root{--azul:#0f2440;--azul2:#1d3a63;--fondo:#f3f5f9;--borde:#e3e7ee;--texto:#1d2633;--suave:#6b7685;
+--rojo:#c62828;--rojo-bg:#fdecec;--nar:#d97706;--nar-bg:#fff4e2;--ama:#b98900;--ama-bg:#fff9e0;--verde:#2e7d32;--verde-bg:#e9f6ea;--gris:#78828f;--gris-bg:#eef0f3;--morado:#5b3fc4;--morado-bg:#efeafd}
+*{box-sizing:border-box}body{margin:0;font-family:"Segoe UI",Roboto,Arial,sans-serif;background:var(--fondo);color:var(--texto);font-size:14px}
+.hidden{display:none!important}
+header{background:var(--azul);color:#fff;padding:12px 22px;display:flex;align-items:center;gap:16px;position:sticky;top:0;z-index:5}
+header .logo{background:#fff;border-radius:6px;padding:4px 8px;font-weight:700;color:#2e7d32;font-size:13px}
+header h1{font-size:18px;margin:0}header .sub{font-size:12px;opacity:.75}
+header .der{margin-left:auto;display:flex;gap:8px;align-items:center;font-size:12px}
+.btn{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.35);color:#fff;border-radius:7px;padding:7px 12px;cursor:pointer;font-size:13px}
+.btn:hover{background:rgba(255,255,255,.2)}.btn:disabled{opacity:.5;cursor:wait}
+main{max-width:1500px;margin:0 auto;padding:18px 22px 40px}
+.fuentes{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.chip{display:inline-flex;align-items:center;gap:6px;background:#fff;border:1px solid var(--borde);border-radius:20px;padding:5px 11px;font-size:12px;color:var(--suave)}
+.chip b{color:var(--texto)}.dot{width:8px;height:8px;border-radius:50%;background:var(--verde)}.dot.err{background:var(--rojo)}.dot.warn{background:var(--nar)}
+.demo{background:var(--morado-bg);color:var(--morado);border:1px dashed var(--morado);border-radius:8px;padding:8px 12px;margin-bottom:12px;font-size:13px}
+.aviso{display:flex;gap:14px;align-items:center;border-radius:12px;padding:14px 18px;margin-bottom:16px;border:1px solid}
+.aviso.rojo{background:var(--rojo-bg);border-color:#f3b9b9;color:#8a1c1c}.aviso.ok{background:var(--verde-bg);border-color:#b9dfbb;color:#1f5a22}
+.aviso .ico{font-size:26px}.aviso .monto{margin-left:auto;text-align:right;font-size:24px;font-weight:700}.aviso .monto small{display:block;font-size:11px;font-weight:400}
+.grid2{display:grid;grid-template-columns:1.25fr 1fr;gap:16px;margin-bottom:16px}
+@media(max-width:1100px){.grid2{grid-template-columns:1fr}}
+.card{background:#fff;border:1px solid var(--borde);border-radius:12px;padding:14px 16px}
+.card h3{margin:0 0 10px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--suave)}
+.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+.kpi{border:1px solid var(--borde);border-left:4px solid;border-radius:10px;padding:10px 12px;cursor:pointer;background:#fff;transition:.15s}
+.kpi:hover{box-shadow:0 2px 8px rgba(0,0,0,.06)}.kpi.sel{box-shadow:0 0 0 2px var(--azul2)}
+.kpi .t{font-size:11px;text-transform:uppercase;color:var(--suave);letter-spacing:.03em}.kpi .n{font-size:26px;font-weight:700;margin:2px 0}.kpi .m{font-size:12px;color:var(--suave)}
+.kpi.rojo{border-left-color:var(--rojo)}.kpi.rojo .n{color:var(--rojo)}.kpi.nar{border-left-color:var(--nar)}.kpi.ama{border-left-color:var(--ama)}.kpi.verde{border-left-color:var(--verde)}.kpi.gris{border-left-color:var(--gris)}
+.embudo .fila{display:grid;grid-template-columns:120px 1fr 95px;gap:10px;align-items:center;margin:6px 0;font-size:12.5px;cursor:pointer}
+.embudo .fila:hover .bar i{filter:brightness(.9)}
+.embudo .bar{background:var(--gris-bg);border-radius:6px;height:20px;position:relative;overflow:hidden}
+.embudo .bar i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#f2c94c,#e0a800);border-radius:6px}
+.embudo .bar span{position:absolute;left:8px;top:2px;font-weight:600;font-size:12px}
+.embudo .fila.med .bar i{background:linear-gradient(90deg,#f2994a,#d97706)}
+.embudo .num{text-align:right;font-weight:600}
+.embudo .tot{border-top:1px solid var(--borde);margin-top:8px;padding-top:8px;display:flex;justify-content:space-between;font-weight:600}
+.filtros{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 10px;align-items:center}
+.filtros input[type=search]{flex:1;min-width:240px}
+.filtros input,.filtros select{border:1px solid var(--borde);border-radius:8px;padding:8px 10px;font-size:13px;background:#fff}
+.filtros label{font-size:12.5px;color:var(--suave);display:flex;gap:5px;align-items:center;background:#fff;border:1px solid var(--borde);border-radius:8px;padding:7px 10px;cursor:pointer}
+.nota{font-size:12.5px;color:var(--suave);margin-bottom:8px}
+.tabla{background:#fff;border:1px solid var(--borde);border-radius:12px;overflow:auto}
+table{width:100%;border-collapse:collapse}
+th{font-size:11.5px;text-transform:uppercase;letter-spacing:.03em;color:var(--suave);text-align:left;padding:10px;border-bottom:1px solid var(--borde);background:#fafbfd;position:sticky;top:0;white-space:nowrap}
+td{padding:10px;border-bottom:1px solid #f0f2f5;vertical-align:top}
+tr.fila{cursor:pointer}tr.fila:hover td{background:#f8faff}
+.num{text-align:right;white-space:nowrap}.sub{font-size:11.5px;color:var(--suave);margin-top:2px}
+.badge{display:inline-block;border-radius:12px;padding:3px 9px;font-size:11.5px;font-weight:600;white-space:nowrap}
+.b-rojo{background:var(--rojo-bg);color:var(--rojo)}.b-nar{background:var(--nar-bg);color:var(--nar)}.b-ama{background:var(--ama-bg);color:var(--ama)}.b-verde{background:var(--verde-bg);color:var(--verde)}.b-gris{background:var(--gris-bg);color:var(--gris)}
+.src{display:inline-block;font-size:10.5px;font-weight:700;border-radius:4px;padding:1px 6px;letter-spacing:.03em}
+.src.REG{background:#e3f0ff;color:#1559b5}.src.XLS{background:#e7f5ea;color:#217346}.src.NO{background:var(--gris-bg);color:var(--gris)}
+.nuevo{display:inline-block;background:var(--rojo);color:#fff;border-radius:4px;font-size:10px;font-weight:700;padding:1px 5px;margin-left:4px}
+.barra{background:var(--gris-bg);height:6px;border-radius:4px;margin-top:5px;width:90px;overflow:hidden}.barra i{display:block;height:100%;background:var(--verde)}
+.pasos{display:flex;gap:3px;margin:3px 0}.pasos i{width:14px;height:6px;border-radius:3px;background:#dfe3ea}.pasos i.ok{background:var(--verde)}.pasos i.act{background:var(--nar)}
+.dias{font-weight:600}.dias.alto{color:var(--rojo)}
+tr.det td{background:#fbfcfe}
+.detgrid{display:grid;grid-template-columns:1.1fr 1fr;gap:20px}
+@media(max-width:1000px){.detgrid{grid-template-columns:1fr}}
+.detgrid h4{margin:2px 0 8px;font-size:12.5px;text-transform:uppercase;color:var(--suave)}
+.detgrid table td,.detgrid table th{padding:5px 8px;font-size:12.5px}
+.linea{list-style:none;padding:0;margin:0}.linea li{display:flex;gap:8px;align-items:center;padding:4px 0;font-size:12.5px}
+.linea .c{width:18px;height:18px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;color:#fff;background:#cfd5de;flex:none}
+.linea .c.ok{background:var(--verde)}.linea .c.act{background:var(--nar)}
+dl{display:grid;grid-template-columns:150px 1fr;gap:4px 10px;margin:10px 0 0;font-size:12.5px}dt{color:var(--suave)}dd{margin:0}
+.cargando{text-align:center;padding:30px;color:var(--suave)}
+.login{max-width:360px;margin:80px auto;background:#fff;border:1px solid var(--borde);border-radius:12px;padding:24px}
+.login input{width:100%;padding:10px;border:1px solid var(--borde);border-radius:8px;margin:6px 0 12px}
+.login button{width:100%;padding:10px;border:0;border-radius:8px;background:var(--azul);color:#fff;font-size:14px;cursor:pointer}
+.pie{font-size:12px;color:var(--suave);margin-top:12px}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">energycontrol</div>
+  <div><h1>Medidores bidireccionales · Facturación</h1><div class="sub">Ventas ganadas (CRM) · Facturado (Odoo) · Trámite del medidor (Regulaciones + Excel)</div></div>
+  <div class="der hidden" id="barraUsuario"><span id="usuario"></span>
+    <button class="btn" id="btnActualizar" onclick="cargar()">↻ Actualizar</button>
+    <button class="btn" onclick="descargar()">⬇ Excel</button>
+    <button class="btn" onclick="salir()">Cerrar sesión</button></div>
+</header>
+
+<div id="vistaLogin" class="login hidden">
+  <h3 style="margin-top:0">Ingresar</h3>
+  <input id="email" type="email" placeholder="correo@energycontrolsa.com">
+  <input id="clave" type="password" placeholder="Clave" onkeydown="if(event.key==='Enter')ingresar()">
+  <button onclick="ingresar()">Ingresar</button>
+  <div id="loginErr" style="color:var(--rojo);margin-top:10px;font-size:13px"></div>
+</div>
+
+<main id="vistaApp" class="hidden">
+  <div id="demo"></div>
+  <div class="fuentes" id="fuentes"></div>
+  <div id="aviso"></div>
+  <div class="grid2">
+    <div class="card"><h3>Estado de facturación</h3><div class="kpis" id="kpis"></div></div>
+    <div class="card embudo"><h3>10% por facturar según avance del trámite</h3><div id="embudo"></div></div>
+  </div>
+  <div class="filtros">
+    <input type="search" id="buscar" placeholder="Buscar PO, cliente, cuenta contrato o factura…" oninput="pintar()">
+    <select id="fAnio" onchange="pintar()"><option value="2025+">Cierres 2025 y 2026</option><option value="2026">Solo 2026</option><option value="2025">Solo 2025</option><option value="ALL">Todos los años</option></select>
+    <select id="fTipo" onchange="pintar()"><option value="ALL">Todos los tipos</option></select>
+    <select id="fFuente" onchange="pintar()"><option value="ALL">Todas las fuentes</option><option value="Regulaciones">Regulaciones</option><option value="Excel">Excel (respaldo)</option><option value="NO">Sin trámite</option></select>
+    <select id="fEtapa" onchange="pintar()"><option value="ALL">Todas las etapas</option></select>
+    <label title="Oculta trámites que no tienen contrato en Odoo ni están en el CRM (normalmente trámites antiguos)"><input type="checkbox" id="fRuido" checked onchange="pintar()"> Ocultar trámites antiguos sin contrato</label>
+  </div>
+  <div class="nota" id="nota"></div>
+  <div class="tabla"><table>
+    <thead><tr><th>PO</th><th>Cliente / oportunidad</th><th>Fuente</th><th class="num">Contrato sin IVA</th><th class="num">Facturado Odoo</th><th class="num">Pendiente</th><th>Trámite del medidor</th><th>Medidor</th><th>Estado</th></tr></thead>
+    <tbody id="cuerpo"><tr><td colspan="9" class="cargando">Cargando…</td></tr></tbody>
+  </table></div>
+  <div class="pie" id="pie"></div>
+</main>
+
+<script>
+const DEMO = new URLSearchParams(location.search).has("demo");
+const sb = window.supabase ? supabase.createClient("https://wiqnfnlnsdnkxgshchjg.supabase.co","sb_publishable_Rk88NYc5jpdJiTQgUKViZA_0VvpbRpE",{auth:{storageKey:"sb-medidores",storage:window.sessionStorage,persistSession:true}}) : null;
+const ESTADOS = {
+  FACTURAR_YA:       {grupo:"YA",  txt:"🔴 Facturar ya el 10%", cls:"b-rojo"},
+  REVISAR_MEDIDOR:   {grupo:"REV", txt:"Medidor instalado · Odoo no muestra lo facturado", cls:"b-nar"},
+  SOBREFACTURADO:    {grupo:"REV", txt:"Facturado mayor al contrato", cls:"b-nar"},
+  PENDIENTE_MAS_10:  {grupo:"REV", txt:"Falta más del 10%", cls:"b-nar"},
+  SIN_FACTURAR:      {grupo:"REV", txt:"Sin facturas en Odoo", cls:"b-nar"},
+  ESPERA_MEDIDOR:    {grupo:"ESP", txt:"⏳ Espera medidor (10%)", cls:"b-ama"},
+  ESPERA_SIN_TRAMITE:{grupo:"ESP", txt:"⏳ Falta 10% · sin trámite registrado", cls:"b-ama"},
+  FACTURADO_100:     {grupo:"OK",  txt:"✅ Facturado 100%", cls:"b-verde"},
+  SIN_PO:            {grupo:"SD",  txt:"Sin PO en Odoo", cls:"b-gris"},
+  SIN_CONTRATO:      {grupo:"SD",  txt:"Sin contrato en Odoo", cls:"b-gris"},
+};
+const GRUPOS = [
+  {id:"YA",  t:"Facturar ya", cls:"rojo", d:"Medidor instalado y falta el 10%"},
+  {id:"REV", t:"Revisar", cls:"nar", d:"Diferencias que no cuadran"},
+  {id:"ESP", t:"Esperando medidor", cls:"ama", d:"90% facturado, medidor pendiente"},
+  {id:"OK",  t:"Facturado 100%", cls:"verde", d:"Contrato facturado completo"},
+  {id:"SD",  t:"Sin datos", cls:"gris", d:"Sin PO o sin contrato en Odoo"},
+];
+// Etapas del trámite en Regulaciones (etapa_numero)
+const ETAPAS = ["Prerrequisitos","Proyecto SGDA","Factibilidad","Certificación","Construcción","Pruebas SGDA","Medidor","Terminado"];
+let DATA=null, GRUPO="YA", ABIERTOS=new Set();
+const $=id=>document.getElementById(id);
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const money=n=>(Number(n)||0).toLocaleString("es-EC",{style:"currency",currency:"USD",minimumFractionDigits:2});
+const money0=n=>(Number(n)||0).toLocaleString("es-EC",{style:"currency",currency:"USD",maximumFractionDigits:0});
+const fecha=s=>{if(!s)return "—";const d=String(s).slice(0,10).split("-");return d.length===3?d[2]+"/"+d[1]+"/"+d[0]:s;};
+const hace=s=>{if(!s)return "";const m=Math.round((Date.now()-new Date(s))/60000);return m<60?"hace "+m+" min":m<1440?"hace "+Math.round(m/60)+" h":"hace "+Math.round(m/1440)+" días";};
+const fuenteDe=v=>v.excel?.fuente||(v.excel?"Excel":"NO");
+const srcBadge=f=>f==="Regulaciones"?'<span class="src REG">REG</span>':f==="Excel"?'<span class="src XLS">EXCEL</span>':'<span class="src NO">SIN TRÁMITE</span>';
+const esRuido=v=>v.estado==="SIN_CONTRATO"&&!v.en_crm;
+
+async function iniciar(){
+  if(DEMO){mostrarApp("modo demo");DATA=demoData();prepararFiltros();pintar();return;}
+  const {data:{session}}=await sb.auth.getSession();
+  if(session){mostrarApp(session.user.email);cargar();}else{$("vistaLogin").classList.remove("hidden");}
+}
+async function ingresar(){
+  $("loginErr").textContent="";
+  const {data,error}=await sb.auth.signInWithPassword({email:$("email").value.trim(),password:$("clave").value});
+  if(error){$("loginErr").textContent="No se pudo ingresar: "+error.message;return;}
+  $("vistaLogin").classList.add("hidden");mostrarApp(data.user.email);cargar();
+}
+function mostrarApp(email){$("vistaApp").classList.remove("hidden");$("barraUsuario").classList.remove("hidden");$("usuario").textContent=email;}
+async function salir(){if(DEMO){location.href=location.pathname;return;}await sb.auth.signOut();location.reload();}
+
+async function cargar(){
+  if(DEMO){DATA=demoData();pintar();return;}
+  const b=$("btnActualizar");b.disabled=true;b.textContent="Leyendo Odoo, Regulaciones y Excel…";
+  try{
+    const r=await sb.functions.invoke("medidores-facturacion",{body:{}});
+    if(r.error){let m=r.error.message;try{m=(await r.error.context.json()).error||m;}catch(_){}throw new Error(m);}
+    if(!r.data?.ok)throw new Error(r.data?.error||"Sin respuesta");
+    DATA=r.data;prepararFiltros();pintar();
+  }catch(e){
+    $("cuerpo").innerHTML='<tr><td colspan="9" class="cargando" style="color:var(--rojo)">No se pudo cargar: '+esc(e.message)+'</td></tr>';
+  }finally{b.disabled=false;b.textContent="↻ Actualizar";}
+}
+function prepararFiltros(){
+  const tipos=[...new Set(DATA.ventas.map(v=>v.tipo||"Sin tipo"))].sort();
+  const sel=$("fTipo"),ant=sel.value;
+  sel.innerHTML='<option value="ALL">Todos los tipos</option>'+tipos.map(t=>'<option>'+esc(t)+'</option>').join("");
+  if(tipos.includes(ant))sel.value=ant;
+  const etapas=[...new Set(DATA.ventas.map(v=>v.excel?.etapa).filter(Boolean))].sort((a,b)=>idxEtapa(a)-idxEtapa(b));
+  const se=$("fEtapa"),ae=se.value;
+  se.innerHTML='<option value="ALL">Todas las etapas</option>'+etapas.map(t=>'<option>'+esc(t)+'</option>').join("");
+  if(etapas.includes(ae))se.value=ae;
+}
+const idxEtapa=e=>{const i=ETAPAS.findIndex(x=>x.toLowerCase()===String(e||"").toLowerCase());return i<0?99:i;};
+
+function filtrar(ignorarGrupo){
+  const q=$("buscar").value.trim().toLowerCase(),anio=$("fAnio").value,tipo=$("fTipo").value,fu=$("fFuente").value,et=$("fEtapa").value,ruido=$("fRuido").checked;
+  return DATA.ventas.filter(v=>{
+    const y=String(v.fecha_cierre||"").slice(0,4);
+    if(anio==="2025+"&&y&&y<"2025")return false;
+    if((anio==="2025"||anio==="2026")&&y!==anio)return false;
+    if(tipo!=="ALL"&&(v.tipo||"Sin tipo")!==tipo)return false;
+    if(fu!=="ALL"&&fuenteDe(v)!==fu)return false;
+    if(et!=="ALL"&&v.excel?.etapa!==et)return false;
+    if(ruido&&esRuido(v))return false;
+    if(q&&![v.po,v.cliente,v.oportunidad,v.ordenes_venta,v.excel?.cliente,v.excel?.cuenta_contrato,...v.facturas.map(f=>f.numero)].join(" ").toLowerCase().includes(q))return false;
+    return true;
+  });
+}
+
+function pintar(){
+  if(!DATA)return;
+  const base=filtrar();
+  // Demo
+  $("demo").innerHTML=DEMO?'<div class="demo">👁 <b>Modo demo</b> — datos de ejemplo inventados para ver el diseño. Sin <code>?demo</code> en el enlace, el dashboard pide tu correo y muestra los datos reales.</div>':"";
+  // Fuentes
+  const fx=DATA.fuentes?.excel, fr=DATA.fuentes?.regulaciones;
+  $("fuentes").innerHTML=
+    '<span class="chip"><span class="dot"></span><b>Odoo + CRM</b> leídos '+hace(DATA.generado)+'</span>'+
+    (fr?'<span class="chip"><span class="dot"></span><b>Regulaciones</b> '+fr.filas+' trámites · '+hace(fr.generado)+'</span>':'')+
+    (fx?(fx.ok?'<span class="chip"><span class="dot warn"></span><b>Excel respaldo</b> '+fx.usadas+' PO que no están en Regulaciones'+(fx.url?' · <a href="'+esc(fx.url)+'" target="_blank" rel="noopener">abrir</a>':'')+'</span>'
+      :'<span class="chip" title="'+esc(fx.error)+'"><span class="dot err"></span><b>Excel respaldo</b> no se pudo leer · se muestra solo Regulaciones</span>'):'');
+  // Aviso
+  const ya=base.filter(v=>v.estado==="FACTURAR_YA"),nuevos=ya.filter(v=>v.nuevo);
+  const totalYa=ya.reduce((s,v)=>s+v.pendiente,0);
+  $("aviso").innerHTML=ya.length
+    ?'<div class="aviso rojo"><span class="ico">🔔</span><div><b>'+ya.length+' proyecto(s) con medidor instalado listos para facturar</b>'+(nuevos.length?' <span class="nuevo">'+nuevos.length+' NUEVO(S)</span>':'')+'<div style="font-size:12.5px;margin-top:2px">'+ya.map(v=>'PO '+esc(v.po)+' · '+esc(v.cliente)).slice(0,4).join(" &nbsp;|&nbsp; ")+(ya.length>4?' …':'')+'</div></div><div class="monto">'+money(totalYa)+'<small>por facturar</small></div></div>'
+    :'<div class="aviso ok"><span class="ico">✅</span><div><b>Sin medidores instalados pendientes de facturar</b> con los filtros actuales.</div></div>';
+  document.title=(ya.length?"("+ya.length+") ":"")+"Medidores y Facturación";
+  // KPIs
+  $("kpis").innerHTML=GRUPOS.map(g=>{
+    const rs=base.filter(v=>ESTADOS[v.estado]?.grupo===g.id);
+    const monto=g.id==="OK"?rs.reduce((s,v)=>s+v.facturado,0):rs.reduce((s,v)=>s+Math.max(0,v.pendiente),0);
+    return '<div class="kpi '+g.cls+(GRUPO===g.id?' sel':'')+'" onclick="GRUPO=\''+g.id+'\';pintar()"><div class="t">'+g.t+'</div><div class="n">'+rs.length+'</div><div class="m">'+(g.id==="SD"?g.d:(g.id==="OK"?"Facturado ":"Pendiente ")+money0(monto))+'</div></div>';
+  }).join("");
+  // Embudo: 10% pendiente de proyectos que esperan medidor, por etapa del trámite
+  const esp=base.filter(v=>v.estado==="ESPERA_MEDIDOR"||v.estado==="ESPERA_SIN_TRAMITE");
+  const porEt=new Map();
+  for(const v of esp){const k=!v.excel?"Sin trámite registrado":v.excel.fuente==="Excel"?"Excel (comercial/industrial)":(v.excel.etapa||"—");const a=porEt.get(k)||{n:0,m:0};a.n++;a.m+=Math.max(0,v.pendiente);porEt.set(k,a);}
+  const filasE=[...porEt.entries()].sort((a,b)=>idxEtapa(a[0])-idxEtapa(b[0]));
+  const maxM=Math.max(1,...filasE.map(x=>x[1].m)),totE=filasE.reduce((s,x)=>s+x[1].m,0);
+  $("embudo").innerHTML=filasE.length?filasE.map(([k,a])=>'<div class="fila'+(/medidor/i.test(k)?' med':'')+'" onclick="filtroEmbudo(\''+esc(k)+'\')" title="Ver estos proyectos"><div>'+esc(k)+'</div><div class="bar"><i style="width:'+Math.max(4,a.m/maxM*100)+'%"></i><span>'+a.n+' proy.</span></div><div class="num">'+money0(a.m)+'</div></div>').join("")
+    +'<div class="tot"><span>Total esperando medidor</span><span>'+money0(totE)+'</span></div><div class="sub">Las etapas más cercanas a "Medidor" son lo próximo a facturar: útil para el flujo de caja.</div>'
+    :'<div class="sub">No hay proyectos esperando medidor con los filtros actuales.</div>';
+  // Tabla
+  const filas=base.filter(v=>ESTADOS[v.estado]?.grupo===GRUPO)
+    .sort((a,b)=>(b.nuevo-a.nuevo)||(Math.max(0,b.pendiente)-Math.max(0,a.pendiente)));
+  const g=GRUPOS.find(x=>x.id===GRUPO);
+  const ocultos=$("fRuido").checked?DATA.ventas.filter(esRuido).length:0;
+  $("nota").innerHTML='<b>'+esc(g.t)+'</b> · '+esc(g.d)+' · '+filas.length+' fila(s), ordenadas por monto pendiente. Clic en una fila para ver facturas y el avance del trámite.'
+    +(ocultos?' <span style="color:var(--gris)">('+ocultos+' trámites antiguos sin contrato ocultos)</span>':'')
+    +(GRUPO==="REV"?' Antes de corregir, confirma en Odoo: puede haber facturas en otra analítica.':'');
+  $("cuerpo").innerHTML=filas.map(v=>{
+    const e=ESTADOS[v.estado]||{txt:v.estado,cls:"b-gris"},x=v.excel;
+    const pct=Math.max(0,Math.min(100,v.pct_facturado));
+    const verif=/verificar/.test(v.cruce)?'<div><span class="badge b-ama" title="La PO se asignó por coincidencia del nombre del cliente">PO por cliente · verificar</span></div>':'';
+    let tram='<span class="sub">Sin trámite registrado</span>';
+    if(x){
+      const n=x.etapa_numero;
+      const pasos=Number.isInteger(n)?'<div class="pasos" title="Etapa '+(n+1)+' de '+ETAPAS.length+'">'+ETAPAS.map((_,i)=>'<i class="'+(i<n||n===7?'ok':i===n?'act':'')+'"></i>').join("")+'</div>':'';
+      const dias=x.dias_esperando_medidor;
+      tram='<b>'+esc(x.etapa||"—")+'</b>'+pasos
+        +(dias!=null?'<div class="sub">Esperando medidor: <span class="dias'+(dias>30?' alto':'')+'">'+dias+' días</span></div>':'')
+        +(x.medidor_solicitado&&!x.medidor?'<div class="sub">Solicitado '+fecha(x.medidor_solicitado)+'</div>':'');
+    }
+    const fila='<tr class="fila" onclick="toggle(\''+esc(v.clave)+'\')">'
+      +'<td><b>'+esc(v.po||"—")+'</b></td>'
+      +'<td style="max-width:280px"><b>'+esc(v.cliente||"—")+'</b>'+(v.nuevo?'<span class="nuevo">NUEVO</span>':'')+'<div class="sub">'+esc(v.oportunidad||(v.en_crm?"":"No está en el CRM"))+'</div><div class="sub">'+esc(v.tipo||"")+(v.fecha_cierre?' · cierre '+fecha(v.fecha_cierre):'')+'</div>'+verif+'</td>'
+      +'<td>'+srcBadge(fuenteDe(v))+'</td>'
+      +'<td class="num">'+money(v.contrato)+'<div class="sub">'+esc(v.fuente_contrato)+'</div></td>'
+      +'<td class="num">'+money(v.facturado)+'<div class="barra" style="margin-left:auto"><i style="width:'+pct+'%"></i></div><div class="sub">'+v.pct_facturado.toLocaleString("es-EC")+'% · '+v.facturas.length+' doc.</div></td>'
+      +'<td class="num"><b>'+money(v.pendiente)+'</b>'+(v.contrato?'<div class="sub">10% = '+money(v.diez_pct)+'</div>':'')+'</td>'
+      +'<td style="min-width:170px">'+tram+'</td>'
+      +'<td>'+(x?.medidor?'<b>'+fecha(x.medidor)+'</b><div class="sub">instalado</div>':'<span class="sub">Pendiente</span>')+'</td>'
+      +'<td><span class="badge '+e.cls+'">'+esc(e.txt)+'</span>'+(v.alerta_desde&&!v.nuevo?'<div class="sub">Alerta '+hace(v.alerta_desde)+'</div>':'')+'</td></tr>';
+    return fila+(ABIERTOS.has(v.clave)?detalle(v):"");
+  }).join("")||'<tr><td colspan="9" class="cargando">Nada en este grupo con los filtros actuales.</td></tr>';
+  $("pie").innerHTML='CRM sincronizado '+hace(DATA.crm_sincronizado)+' (se actualiza desde el dashboard de cierre). Regla: el 10% se factura cuando Regulaciones marca el medidor como entregado (o el Excel tiene fecha de medidor, para PO que no están en Regulaciones).';
+}
+function detalle(v){
+  const fs=v.facturas.length?'<table><thead><tr><th>Documento</th><th>Fecha</th><th class="num">Monto sin IVA</th></tr></thead><tbody>'+v.facturas.map(f=>'<tr><td>'+esc(f.numero)+'</td><td>'+fecha(f.fecha)+'</td><td class="num">'+money(f.monto)+'</td></tr>').join("")+'</tbody></table>':'<span class="sub">Odoo no tiene facturas en la analítica de esta PO ni con "PO '+esc(v.po||"")+'" en la referencia.</span>';
+  const x=v.excel;let tr='<span class="sub">Esta PO no aparece ni en Regulaciones ni en el Excel.</span>';
+  if(x&&x.fuente==="Regulaciones"){
+    const n=Number.isInteger(x.etapa_numero)?x.etapa_numero:-1;
+    tr='<ul class="linea">'+ETAPAS.map((t,i)=>'<li><span class="c '+(i<n||n===7?'ok':i===n?'act':'')+'">'+(i<n||n===7?'✓':i+1)+'</span>'+(i===n&&n!==7?'<b>'+t+'</b> <span class="sub">(actual)</span>':t)+'</li>').join("")+'</ul>'
+      +'<dl><dt>Fuente</dt><dd>Regulaciones (plataforma de Domenica)</dd><dt>Estado</dt><dd>'+esc(x.estado)+'</dd><dt>Responsable</dt><dd>'+esc(x.responsable||"—")+'</dd><dt>Cuenta contrato</dt><dd>'+esc(x.cuenta_contrato||"—")+'</dd><dt>Medidor solicitado</dt><dd>'+fecha(x.medidor_solicitado)+'</dd><dt>Medidor instalado</dt><dd><b>'+fecha(x.medidor)+'</b></dd>'+(x.kw?'<dt>Potencia</dt><dd>'+esc(x.kw)+' kWp</dd>':'')+'<dt>Actualizado</dt><dd>'+(x.actualizado_el?new Date(x.actualizado_el).toLocaleString("es-EC"):"—")+'</dd>'+(x.observaciones?'<dt>Observación</dt><dd style="color:var(--nar)">'+esc(x.observaciones)+'</dd>':'')+'</dl>';
+  }else if(x){
+    tr='<dl><dt>Fuente</dt><dd>Excel de regularización (respaldo)</dd><dt>Fila del Excel</dt><dd>'+esc(x.fila)+'</dd><dt>Cliente en el Excel</dt><dd>'+esc(x.cliente)+'</dd><dt>Estado</dt><dd>'+esc(x.estado)+'</dd><dt>Etapa</dt><dd>'+esc(x.etapa)+'</dd><dt>Semáforo</dt><dd>'+esc(x.semaforo)+'</dd><dt>Responsable EC</dt><dd>'+esc(x.responsable)+'</dd><dt>Inspección</dt><dd>'+fecha(x.inspeccion)+'</dd><dt>Medidor</dt><dd><b>'+fecha(x.medidor)+'</b></dd>'+(x.observaciones?'<dt>Observaciones</dt><dd>'+esc(x.observaciones)+'</dd>':'')+'</dl>';
+  }
+  return '<tr class="det"><td colspan="9"><div class="detgrid"><div><h4>Facturas y notas de crédito en Odoo</h4>'+fs+(v.analiticas.length?'<div class="sub" style="margin-top:6px">Analítica: '+esc(v.analiticas.join(", "))+'</div>':'')+(v.ordenes_venta?'<div class="sub">Orden de venta: '+esc(v.ordenes_venta)+'</div>':'')+'</div><div><h4>Trámite del medidor</h4>'+tr+'<div class="sub" style="margin-top:6px">Cruce: '+esc(v.cruce)+'</div></div></div></td></tr>';
+}
+function filtroEmbudo(k){GRUPO='ESP';$('fEtapa').value='ALL';$('fFuente').value='ALL';if(k==='Sin trámite registrado')$('fFuente').value='NO';else if(/^Excel/.test(k))$('fFuente').value='Excel';else $('fEtapa').value=k;pintar();}
+function toggle(k){ABIERTOS.has(k)?ABIERTOS.delete(k):ABIERTOS.add(k);pintar();}
+function descargar(){
+  if(!DATA)return;
+  const filas=filtrar().map(v=>({"Grupo":GRUPOS.find(g=>g.id===ESTADOS[v.estado]?.grupo)?.t||"","Estado":ESTADOS[v.estado]?.txt||v.estado,"PO":v.po||"","Cliente":v.cliente||"","Oportunidad":v.oportunidad||"","Tipo":v.tipo||"","Cierre CRM":v.fecha_cierre||"","Contrato sin IVA":v.contrato,"Fuente contrato":v.fuente_contrato,"Facturado Odoo":v.facturado,"% facturado":v.pct_facturado,"Pendiente":v.pendiente,"10% del contrato":v.diez_pct,
+    "Fuente trámite":fuenteDe(v)==="NO"?"Sin trámite":fuenteDe(v),"Etapa trámite":v.excel?.etapa||"","Días esperando medidor":v.excel?.dias_esperando_medidor??"","Medidor solicitado":v.excel?.medidor_solicitado||"","Medidor instalado":v.excel?.medidor||"","Cuenta contrato":v.excel?.cuenta_contrato||"","Cruce":v.cruce,"Facturas":v.facturas.map(f=>f.numero).join(" | ")}));
+  const ws=XLSX.utils.json_to_sheet(filas),wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Medidores");
+  XLSX.writeFile(wb,"Medidores_facturacion_"+new Date().toISOString().slice(0,10)+".xlsx");
+}
+
+// ---------- Datos de ejemplo (solo con ?demo en el enlace) ----------
+function demoData(){
+  const hoy=new Date(),iso=d=>new Date(hoy-d*864e5).toISOString().slice(0,10);
+  const reg=(etapa_numero,o={})=>({fuente:"Regulaciones",etapa:ETAPAS[etapa_numero],etapa_numero,estado:etapa_numero===7?"Medidor instalado · falta contrato":"En trámite",responsable:"Adrián Idrovo",cuenta_contrato:"2000"+Math.floor(1e7+Math.random()*9e7),kw:(5+Math.random()*20).toFixed(1),actualizado_el:new Date(hoy-3*36e5).toISOString(),medidor:null,medidor_solicitado:null,dias_esperando_medidor:null,...o});
+  const xls=(etapa,o={})=>({fuente:"Excel",fila:40+Math.floor(Math.random()*200),cliente:"",estado:"En proceso",etapa,semaforo:"🟡",responsable:"Ing. Comercial",inspeccion:iso(40),medidor:null,...o});
+  const v=(po,cliente,tipo,contrato,pctFact,estado,ex,o={})=>{const fact=Math.round(contrato*pctFact*100)/100;const nF=pctFact>=.99?3:pctFact>0?2:0;
+    return {clave:"PO-"+po,po:String(po),cliente,oportunidad:cliente+" / "+(Math.floor(Math.random()*9000)+1000)+"-26",tipo,fecha_cierre:iso(60+Math.floor(Math.random()*200)),en_crm:true,ordenes_venta:"S0"+po,
+      contrato,fuente_contrato:"Orden de venta Odoo (analítica)",facturado:fact,pendiente:Math.round((contrato-fact)*100)/100,pct_facturado:Math.round(pctFact*1000)/10,diez_pct:Math.round(contrato*10)/100,
+      analiticas:[po+" "+cliente.toUpperCase()],facturas:Array.from({length:nF},(_,i)=>({numero:"FAC 001-002-0000"+(4100+po%97+i),fecha:iso(150-i*40),monto:Math.round(fact/nF*100)/100})),
+      estado,alerta_desde:null,nuevo:false,cruce:ex?"PO (CRM y "+ex.fuente+")":"Sin trámite (ni Regulaciones ni Excel)",excel:ex,...o};};
+  const ventas=[
+    v(2291,"María Fernanda Ruiz","Residencial",12450,.9,"FACTURAR_YA",reg(7,{medidor:iso(2),medidor_solicitado:iso(20)}),{nuevo:true,alerta_desde:new Date().toISOString()}),
+    v(2188,"Carlos Andrade Vélez","Residencial",18200,.9,"FACTURAR_YA",reg(7,{medidor:iso(9),medidor_solicitado:iso(35)}),{alerta_desde:iso(9)}),
+    v(2350,"Agrícola Los Ríos S.A.","Industrial",186000,.9,"FACTURAR_YA",xls("Medidor instalado",{cliente:"AGRICOLA LOS RIOS",medidor:iso(5)}),{alerta_desde:iso(5)}),
+    v(2302,"Jorge Luis Salazar","Residencial",9800,.9,"ESPERA_MEDIDOR",reg(6,{medidor_solicitado:iso(48),dias_esperando_medidor:48})),
+    v(2311,"Andrea Paredes","Residencial",14300,.9,"ESPERA_MEDIDOR",reg(6,{medidor_solicitado:iso(16),dias_esperando_medidor:16})),
+    v(2325,"Roberto Cevallos","Residencial",21000,.9,"ESPERA_MEDIDOR",reg(5)),
+    v(2333,"Luisa Mendoza","Residencial",11200,.9,"ESPERA_MEDIDOR",reg(3)),
+    v(2340,"Patricia Gómez","Residencial",16750,.9,"ESPERA_MEDIDOR",reg(2)),
+    v(2344,"Diego Herrera","Residencial",8900,.9,"ESPERA_MEDIDOR",reg(0)),
+    v(2361,"Camaronera El Faro","Comercial",96500,.9,"ESPERA_MEDIDOR",xls("Pruebas",{cliente:"CAMARONERA EL FARO"})),
+    v(2372,"Hotel Puerto Azul","Comercial",54000,.9,"ESPERA_SIN_TRAMITE",null),
+    v(2210,"Fernando Ortiz","Residencial",15400,.45,"PENDIENTE_MAS_10",reg(4)),
+    v(2266,"Inmobiliaria Costa S.A.","Comercial",73000,0,"SIN_FACTURAR",xls("Factibilidad",{cliente:"INMOBILIARIA COSTA"})),
+    v(2120,"Gabriela Torres","Residencial",13200,.3,"REVISAR_MEDIDOR",reg(7,{medidor:iso(70)})),
+    v(1990,"Ricardo Peña","Residencial",10500,1,"FACTURADO_100",reg(7,{medidor:iso(120)})),
+    v(2005,"Supermercados Del Sur","Comercial",128000,1,"FACTURADO_100",xls("Terminado",{cliente:"SUPERMERCADOS DEL SUR",medidor:iso(90)})),
+    v(2044,"Silvia Navarrete","Residencial",12900,1,"FACTURADO_100",reg(7,{medidor:iso(60)})),
+    v(1012,"Trámite antiguo 2023","Residencial",0,0,"SIN_CONTRATO",reg(7,{medidor:"2023-12-31"}),{en_crm:false,fecha_cierre:null,contrato:0,pct_facturado:0,diez_pct:0,pendiente:0,facturas:[]}),
+  ];
+  return {ok:true,generado:new Date(hoy-2*6e4).toISOString(),crm_sincronizado:iso(2),
+    fuentes:{regulaciones:{filas:313,generado:new Date(hoy-3*6e4).toISOString()},excel:{ok:true,archivo:"ArchivoRegularizacionMedidoresFinal2026.xlsx",url:null,usadas:42}},ventas};
+}
+if(!DEMO) setInterval(()=>{if(DATA&&!document.hidden)cargar();},30*60*1000);
+iniciar();
+</script>
+</body>
+</html>
