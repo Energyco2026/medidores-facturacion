@@ -281,7 +281,7 @@ function pintar(){
   $("stats").innerHTML=
     '<div class="st lima" onclick="verGrupo(\'ESP\',\'Regulaciones\',\'Medidor\')"><div class="t">Próximo a facturar</div><div class="n">'+money0(sum(enMed,v=>v.pendiente))+'</div><div class="s">'+enMed.length+' proyecto(s) en etapa Medidor</div></div>'
    +'<div class="st" onclick="verGrupo(\'ESP\')"><div class="t">Total esperando medidor</div><div class="n">'+money0(sum(esp,v=>Math.max(0,v.pendiente)))+'</div><div class="s">'+esp.length+' proyecto(s) con 90% facturado</div></div>'
-   +'<div class="st nar" onclick="verGrupo(\'REV\')"><div class="t">Por revisar</div><div class="n">'+rev.length+'</div><div class="s">Pendiente '+money0(sum(rev,v=>Math.max(0,v.pendiente)))+' que no cuadra</div></div>'
+   +'<div class="st nar" onclick="verGrupo(\'REV\')"><div class="t">Por revisar</div><div class="n">'+rev.length+'</div><div class="s">Pendiente '+money0(sum(rev,v=>Math.max(0,v.pendiente)))+' pendiente en estos proyectos</div></div>'
    +'<div class="st" onclick="verGrupo(\'OK\')"><div class="t">Facturado 100%</div><div class="n">'+ok.length+'</div><div class="s">'+money0(sum(ok,v=>v.facturado))+' facturado</div></div>';
   // Fuentes
   const fx=DATA.fuentes?.excel,fr=DATA.fuentes?.regulaciones;
